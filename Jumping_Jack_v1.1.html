@@ -1,0 +1,592 @@
+<!doctype html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>HOP UP! — neon mászós árkád</title>
+<style>
+  :root{
+    --bg:#0b0e2a;
+    --bg2:#141a4d;
+    --ink:#cdd6ff;
+    --dim:#7a83c8;
+    --plat:#34e6dc;
+    --platGlow:#7bfff6;
+    --hop:#ffb038;
+    --hopDark:#c9791a;
+    --foe:#ff4d7d;
+    --gold:#ffe27a;
+    --danger:#ff5566;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{
+    background:
+      radial-gradient(1200px 700px at 50% -10%, #1c2570 0%, rgba(28,37,112,0) 60%),
+      linear-gradient(180deg,#090b22 0%, #0b0e2a 100%);
+    color:var(--ink);
+    font-family:"DejaVu Sans Mono",ui-monospace,"Courier New",monospace;
+    display:flex;flex-direction:column;align-items:center;
+    min-height:100%;padding:14px 10px 28px;gap:14px;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .cabinet{width:100%;max-width:680px;display:flex;flex-direction:column;gap:12px}
+  .title{
+    display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;
+    justify-content:center;text-align:center;
+  }
+  .title h1{
+    margin:0;font-size:clamp(28px,7vw,46px);letter-spacing:.14em;font-weight:800;
+    color:var(--hop);
+    text-shadow:0 0 8px rgba(255,176,56,.55),0 3px 0 var(--hopDark);
+  }
+  .title h1 span{color:var(--plat);text-shadow:0 0 10px rgba(52,230,220,.6),0 3px 0 #14837c}
+  .title .sub{color:var(--dim);font-size:12px;letter-spacing:.18em;text-transform:uppercase}
+
+  .hud{
+    display:flex;justify-content:space-between;align-items:center;gap:10px;
+    background:linear-gradient(180deg,#1a2160,#121844);
+    border:1px solid #2c3690;border-radius:12px;padding:9px 14px;
+    box-shadow:0 0 0 1px rgba(123,255,246,.05) inset, 0 8px 24px rgba(0,0,0,.35);
+    font-size:14px;letter-spacing:.08em;
+  }
+  .hud b{color:var(--gold);font-weight:800}
+  .hud .lbl{color:var(--dim);font-size:11px;letter-spacing:.14em;display:block}
+  .lives{display:flex;gap:6px;align-items:center;min-height:16px}
+  .lives i{width:13px;height:13px;border-radius:50% 50% 50% 50%/60% 60% 40% 40%;
+    background:var(--hop);box-shadow:0 0 6px rgba(255,176,56,.7);display:inline-block}
+
+  .stage{
+    position:relative;width:100%;border-radius:14px;overflow:hidden;
+    border:1px solid #2c3690;
+    box-shadow:0 0 0 1px rgba(123,255,246,.06) inset, 0 18px 50px rgba(0,0,0,.5),
+      0 0 40px rgba(52,230,220,.06);
+    background:#070921;
+  }
+  canvas{display:block;width:100%;height:auto;image-rendering:pixelated;background:#070921}
+  .scan{pointer-events:none;position:absolute;inset:0;
+    background:repeating-linear-gradient(180deg,rgba(0,0,0,0) 0 2px,rgba(0,0,0,.16) 2px 3px);
+    mix-blend-mode:multiply;opacity:.55}
+  .vig{pointer-events:none;position:absolute;inset:0;
+    box-shadow:inset 0 0 120px rgba(0,0,0,.55);border-radius:14px}
+
+  .foot{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;
+    color:var(--dim);font-size:12px;letter-spacing:.06em;align-items:center}
+  .keys b{color:var(--ink);background:#1b2263;border:1px solid #2c3690;border-radius:6px;
+    padding:1px 7px;font-weight:700;letter-spacing:.05em}
+
+  .touch{display:none;gap:12px;justify-content:center;margin-top:2px}
+  .touch button{
+    flex:1;max-width:150px;padding:16px 0;border-radius:12px;border:1px solid #2c3690;
+    background:linear-gradient(180deg,#1c2470,#141a4d);color:var(--ink);
+    font-family:inherit;font-size:16px;font-weight:800;letter-spacing:.1em;
+    box-shadow:0 4px 0 #0c1140;user-select:none;
+  }
+  .touch button:active{transform:translateY(2px);box-shadow:0 2px 0 #0c1140}
+  .touch .jump{background:linear-gradient(180deg,#3a2a12,#2a1e0c);color:var(--hop)}
+  @media (hover:none) and (pointer:coarse){.touch{display:flex}}
+</style>
+</head>
+<body>
+  <div class="cabinet">
+    <div class="title">
+      <h1>HOP<span>·</span>UP!</h1>
+      <div class="sub">A „Jumping Jack” (1983) stílusú neon-mászó</div>
+    </div>
+
+    <div class="hud">
+      <div><span class="lbl">Pont</span><b id="score">0</b></div>
+      <div><span class="lbl">Szint</span><b id="level">1</b><span style="color:var(--dim)"> / 20</span></div>
+      <div><span class="lbl">Ballada</span><b id="poemp">0</b><span style="color:var(--dim)"> / 20</span></div>
+      <div style="text-align:right"><span class="lbl">Életek</span><div class="lives" id="lives"></div></div>
+    </div>
+
+    <div class="stage">
+      <canvas id="game" width="660" height="540"></canvas>
+      <div class="scan"></div>
+      <div class="vig"></div>
+    </div>
+
+    <div class="touch" id="touch">
+      <button id="bL">◀</button>
+      <button class="jump" id="bJ">UGRÁS</button>
+      <button id="bR">▶</button>
+    </div>
+
+    <div class="foot">
+      <div class="keys">Mozgás <b>◀ ▶</b> vagy <b>A</b> <b>D</b> &nbsp;·&nbsp; Ugrás <b>SPACE</b> / <b>↑</b> / <b>W</b> &nbsp;·&nbsp; Szünet <b>P</b></div>
+      <div>Pip a padlók réseit átugorva jut a tetőre.</div>
+    </div>
+  </div>
+
+<script>
+(() => {
+  const cv = document.getElementById('game');
+  const ctx = cv.getContext('2d');
+  const W = cv.width, H = cv.height;
+  const ROWH = H/9;                 // 9 sáv: 8 lyukas padló + talaj
+  const ly = i => ROWH*(i+1);       // i. vonal képernyő-y-ja (0 = felső padló, 8 = talaj)
+  const NFLOORS = 8;                // lyukas padlók: 0..7
+  const GROUND = 8;                 // talajszint
+  const GAPW = 86;                  // lyuk szélessége
+  const JW = 30, JH = 38;           // karakter méret
+  const EW = 30, EH = 30;           // ellenfél méret
+  const MAXGAPS = 10;
+  const LEVELS_TO_WIN = 20;
+  const RISE_T = 0.22, FALL_T = 0.20, STUN = 1.1;
+  const MOVE = 170;
+
+  // ---- eredeti ballada (saját, jogtiszta szöveg): 4 limerick, 20 sor ----
+  const POEM = [
+    "Volt egyszer egy Pip nevű manó,",
+    "kinek álma a torony-tető,",
+    "a padlókon át,",
+    "hol nyílik a hát,",
+    "felugrott, ha jött az idő.",
+
+    "De csúszik a lyuk, s a bohó",
+    "lába alól elszalad ó!",
+    "egy huppanás — bumm,",
+    "a padlóra zuhan,",
+    "és forog vele csillag, s a hó.",
+
+    "Jött szörnyfalka, mászva, sután,",
+    "s meglökte az orra után;",
+    "de rázta fejét,",
+    "s a rést kilesé,",
+    "és pattant a rugós lábán.",
+
+    "S a tetőn, hol a szél muzsikál,",
+    "Pip állva, vigyorogva megáll;",
+    "szédül, de örül,",
+    "az égig repül —",
+    "a bátorság csúcsra talál."
+  ];
+
+  // ---------- állapot ----------
+  let gameState = 'title'; // title | playing | levelcomplete | gameover | win | paused
+  let score=0, lives=3, level=1, revealed=0;
+  let gaps=[], enemies=[];
+  let jumpGapsCreated=0, gapSpeed=85, enemySpeed=60;
+  let flashPoem = '';
+  const jack = {x:W/2, floor:GROUND, mode:'stand', y:ly(GROUND), t:0, from:GROUND, spin:0, face:1, willPass:false, grace:0};
+
+  const rnd = (a,b)=>a+Math.random()*(b-a);
+  const ri  = (a,b)=>Math.floor(rnd(a,b+1));
+  const lerp=(a,b,t)=>a+(b-a)*t;
+
+  // ---------- audio ----------
+  let AC=null;
+  function ac(){ if(!AC){ try{AC=new (window.AudioContext||window.webkitAudioContext)();}catch(e){} } return AC; }
+  function tone(f, d, type='square', vol=.14, slide=null){
+    const a=ac(); if(!a) return;
+    const o=a.createOscillator(), g=a.createGain();
+    o.type=type; o.frequency.setValueAtTime(f,a.currentTime);
+    if(slide) o.frequency.exponentialRampToValueAtTime(Math.max(30,slide), a.currentTime+d);
+    g.gain.setValueAtTime(vol,a.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.0001,a.currentTime+d);
+    o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime+d+.02);
+  }
+  function noise(d=.12, vol=.16){
+    const a=ac(); if(!a) return;
+    const n=a.createBuffer(1, a.sampleRate*d, a.sampleRate);
+    const ch=n.getChannelData(0); for(let i=0;i<ch.length;i++) ch[i]=(Math.random()*2-1);
+    const s=a.createBufferSource(); s.buffer=n;
+    const g=a.createGain(); g.gain.setValueAtTime(vol,a.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.0001,a.currentTime+d);
+    const f=a.createBiquadFilter(); f.type='highpass'; f.frequency.value=900;
+    s.connect(f); f.connect(g); g.connect(a.destination); s.start(); s.stop(a.currentTime+d);
+  }
+  const sJump   = ()=>tone(420,.10,'square',.10,760);
+  const sThru   = ()=>{tone(660,.07,'triangle',.14); setTimeout(()=>tone(990,.09,'triangle',.14),60);};
+  const sBonk   = ()=>tone(150,.16,'square',.16,70);
+  const sFall   = ()=>tone(500,.22,'sawtooth',.12,120);
+  const sHit    = ()=>{noise(.14,.18); tone(220,.14,'square',.12,90);};
+  const sLife   = ()=>{tone(300,.5,'sawtooth',.16,80);};
+  const sLevel  = ()=>[0,120,240,380].forEach((ms,i)=>setTimeout(()=>tone([523,659,784,1046][i],.16,'triangle',.14),ms));
+  const sWin    = ()=>[0,140,280,420,600].forEach((ms,i)=>setTimeout(()=>tone([523,659,784,1046,1318][i],.22,'triangle',.15),ms));
+
+  // ---------- pálya felépítése ----------
+  function newGap(floor, dir, x){
+    return {floor, dir, x: (x===undefined? rnd(0, W-GAPW) : x), w:GAPW};
+  }
+  function initLevel(lvl){
+    jack.x=W/2; jack.floor=GROUND; jack.mode='stand'; jack.y=ly(GROUND); jack.t=0; jack.spin=0; jack.face=1;
+    jack.willPass=false; jack.grace=0;
+    gaps=[]; jumpGapsCreated=0;
+    // GARANTÁLT első lyuk: a talaj fölötti padlón (7.), pontosan Pip fölé igazítva,
+    // hogy induláskor azonnal legyen hová ugrania – ne kelljen a lyukra várni
+    gaps.push(newGap(NFLOORS-1, -1, jack.x - GAPW/2));
+    // további kezdő lyukak, lehetőleg külön padlókon (1 emelkedő, 2 süllyedő)
+    const used=[NFLOORS-1];
+    const pick=()=>{ let f,t=0; do{ f=ri(0,NFLOORS-1); t++; }while(used.includes(f)&&t<16); used.push(f); return f; };
+    gaps.push(newGap(pick(), -1));
+    gaps.push(newGap(pick(), +1));
+    gaps.push(newGap(pick(), +1));
+    enemies=[];
+    const nE=Math.min(lvl-1,20);
+    for(let i=0;i<nE;i++){
+      enemies.push({floor:ri(0,NFLOORS-1), x:rnd(0,W-EW), dir:(Math.random()<.5?-1:1), wob:Math.random()*6});
+    }
+    gapSpeed   = Math.min(150, 85 + (lvl-1)*3);
+    enemySpeed = Math.min(120, 58 + (lvl-1)*2);
+    gameState='playing';
+  }
+  function startGame(){ score=0; lives=3; level=1; revealed=0; updateHud(); initLevel(1); }
+
+  // ---------- lekérdezések ----------
+  function gapUnder(floor,x){
+    for(const g of gaps) if(g.floor===floor && x>g.x+8 && x<g.x+g.w-8) return true;
+    return false;
+  }
+  function gapAt(floor,x){ return gapUnder(floor,x); }
+  function enemyHit(){
+    if(jack.floor>=GROUND) return false;
+    for(const e of enemies)
+      if(e.floor===jack.floor && Math.abs((e.x+EW/2)-jack.x) < (EW/2+JW/2-6)) return true;
+    return false;
+  }
+
+  // ---------- események ----------
+  function startFall(from){ jack.mode='fall'; jack.from=from; jack.t=0; sFall(); }
+  function stunOnFloor(){ jack.mode='stun'; jack.timer=STUN; jack.spin=0; sHit(); }
+  function loseLife(){
+    lives--; sLife(); updateHud();
+    if(lives<=0){ gameState='gameover'; return; }
+    jack.floor=GROUND; jack.y=ly(GROUND); jack.mode='stun'; jack.timer=.8; jack.spin=0;
+  }
+  function spawnGapOnJump(){
+    if(gaps.length>=MAXGAPS) return;
+    const dir = (jumpGapsCreated%2===0)? +1 : -1;  // váltakozva süllyed/emelkedik
+    jumpGapsCreated++;
+    let f = ri(0,NFLOORS-2); if(f>=jack.floor) f++;         // ne pont Pip alá
+    gaps.push(newGap(f, dir));
+  }
+  function onSuccessfulJump(){ score+=10; updateHud(); sThru(); spawnGapOnJump(); }
+  function levelComplete(){
+    if(revealed<POEM.length){ flashPoem=POEM[revealed]; revealed++; }
+    updateHud(); sLevel(); gameState='levelcomplete';
+  }
+  function nextLevel(){
+    level++;
+    if(level>LEVELS_TO_WIN){ gameState='win'; sWin(); return; }
+    updateHud(); initLevel(level);
+  }
+
+  function tryJump(){
+    if(gameState!=='playing') return;
+    if(jack.mode==='stand'){
+      jack.mode='jump'; jack.from=jack.floor; jack.t=0;
+      // az ugrás sikere INDULÁSKOR dől el: van-e lyuk közvetlenül Pip fölött
+      jack.willPass = gapAt(jack.floor-1, jack.x);
+      sJump();
+    }
+  }
+
+  // ---------- frissítés ----------
+  function update(dt){
+    // lyukak mozgatása
+    for(const g of gaps){
+      g.x += g.dir*gapSpeed*dt;
+      if(g.dir<0 && g.x + g.w < 0){ g.floor--; if(g.floor<0) g.floor=NFLOORS-1; g.x=W; }
+      else if(g.dir>0 && g.x > W){ g.floor++; if(g.floor>NFLOORS-1) g.floor=0; g.x=-g.w; }
+    }
+    // ellenfelek (járnak, a szélén felkúsznak egy padlót)
+    for(const e of enemies){
+      e.x += e.dir*enemySpeed*dt; e.wob += dt*8;
+      if(e.dir>0 && e.x> W+EW){ e.x=-EW; e.floor--; if(e.floor<0) e.floor=NFLOORS-1; }
+      else if(e.dir<0 && e.x< -EW){ e.x=W+EW; e.floor--; if(e.floor<0) e.floor=NFLOORS-1; }
+    }
+    // karakter
+    const m=jack.mode;
+    if(m==='stand'){
+      let dx=0; if(keys.left)dx-=1; if(keys.right)dx+=1;
+      if(dx){ jack.x += dx*MOVE*dt; jack.face=dx; if(jack.x<0)jack.x+=W; if(jack.x>=W)jack.x-=W; }
+      if(jack.grace>0) jack.grace-=dt;
+      else if(jack.floor<GROUND && gapUnder(jack.floor,jack.x)) startFall(jack.floor);
+      else if(enemyHit()) stunOnFloor();
+    }
+    else if(m==='jump'){
+      jack.t += dt; let t=jack.t/RISE_T; if(t>1)t=1;
+      jack.y = lerp(ly(jack.from), ly(jack.from-1), t);
+      if(t>=1){
+        if(jack.willPass){                       // volt lyuk fölötte -> átjut és FENT marad
+          jack.floor = jack.from-1;
+          if(jack.floor===0){ onSuccessfulJump(); levelComplete(); }
+          else { onSuccessfulJump(); jack.mode='stand'; jack.y=ly(jack.floor); jack.grace=0.35; }
+        } else {                                  // nem volt lyuk -> beveri a fejét
+          jack.mode='bonk'; jack.t=0; sBonk();
+        }
+      }
+    }
+    else if(m==='bonk'){
+      jack.t += dt; let t=jack.t/FALL_T; if(t>1)t=1;
+      jack.y = lerp(ly(jack.from-1), ly(jack.from), t);
+      if(t>=1){ jack.mode='stun'; jack.timer=STUN; jack.y=ly(jack.floor); jack.spin=0; }
+    }
+    else if(m==='fall'){
+      jack.t += dt; let t=jack.t/FALL_T; if(t>1)t=1;
+      jack.y = lerp(ly(jack.from), ly(jack.from+1), t);
+      if(t>=1){
+        jack.floor = jack.from+1;
+        if(jack.floor>=GROUND) loseLife();
+        else { jack.mode='stun'; jack.timer=STUN; jack.y=ly(jack.floor); jack.spin=0; }
+      }
+    }
+    else if(m==='stun'){
+      jack.timer -= dt; jack.spin += dt*10;
+      if(jack.floor<GROUND && gapUnder(jack.floor,jack.x)) startFall(jack.floor);
+      else if(jack.timer<=0) jack.mode='stand';
+    }
+  }
+
+  // ---------- rajzolás ----------
+  function drawPlatforms(){
+    for(let i=0;i<NFLOORS;i++){
+      const y=ly(i);
+      const segs=gaps.filter(g=>g.floor===i).map(g=>[Math.max(0,g.x),Math.min(W,g.x+g.w)])
+                     .filter(s=>s[1]>s[0]).sort((a,b)=>a[0]-b[0]);
+      ctx.save();
+      ctx.strokeStyle=getCss('--plat'); ctx.lineWidth=5; ctx.lineCap='round';
+      ctx.shadowColor=getCss('--platGlow'); ctx.shadowBlur=9;
+      let x=0;
+      for(const s of segs){ if(s[0]>x){ line(x,y,s[0],y);} x=Math.max(x,s[1]); }
+      if(x<W) line(x,y,W,y);
+      ctx.restore();
+      // lyuk-szélek jelölése
+      ctx.save(); ctx.fillStyle=getCss('--gold'); ctx.shadowColor=getCss('--gold'); ctx.shadowBlur=8;
+      for(const s of segs){ post(s[0],y); post(s[1],y); }
+      ctx.restore();
+    }
+    // talaj
+    const gy=ly(GROUND);
+    ctx.save();
+    ctx.strokeStyle=getCss('--hop'); ctx.lineWidth=7; ctx.lineCap='round';
+    ctx.shadowColor=getCss('--hop'); ctx.shadowBlur=10;
+    line(0,gy-2,W,gy-2);
+    ctx.restore();
+    ctx.fillStyle='rgba(255,176,56,.08)'; ctx.fillRect(0,gy-1,W,H-gy+1);
+  }
+  function line(x1,y1,x2,y2){ ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke(); }
+  function post(x,y){ ctx.beginPath(); ctx.arc(x,y,3,0,7); ctx.fill(); }
+
+  function drawEnemy(e){
+    const cx=e.x+EW/2, cy=ly(e.floor)-EH/2 - Math.sin(e.wob)*1.5;
+    ctx.save(); ctx.translate(cx,cy);
+    ctx.shadowColor=getCss('--foe'); ctx.shadowBlur=10;
+    ctx.fillStyle=getCss('--foe');
+    // tüskés test
+    ctx.beginPath();
+    const R=EW/2, spikes=8;
+    for(let i=0;i<spikes*2;i++){
+      const a=(i/(spikes*2))*Math.PI*2, r=(i%2? R:R*0.7);
+      ctx.lineTo(Math.cos(a)*r, Math.sin(a)*r);
+    }
+    ctx.closePath(); ctx.fill();
+    ctx.shadowBlur=0;
+    ctx.fillStyle='#12061a';
+    ctx.beginPath(); ctx.arc(-5,-2,3.2,0,7); ctx.arc(5,-2,3.2,0,7); ctx.fill();
+    ctx.fillStyle='#fff';
+    ctx.beginPath(); ctx.arc(-5+e.dir,-2,1.3,0,7); ctx.arc(5+e.dir,-2,1.3,0,7); ctx.fill();
+    // mérges száj
+    ctx.strokeStyle='#12061a'; ctx.lineWidth=1.6;
+    ctx.beginPath(); ctx.moveTo(-5,6); ctx.lineTo(0,4); ctx.lineTo(5,6); ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawJack(){
+    const stunned = (jack.mode==='stun');
+    const cx=jack.x, feet=jack.y, cy=feet-JH/2;
+    ctx.save(); ctx.translate(cx,cy);
+    // lábak
+    ctx.strokeStyle=getCss('--hopDark'); ctx.lineWidth=3; ctx.lineCap='round';
+    const air=(jack.mode==='jump'||jack.mode==='fall'||jack.mode==='bonk');
+    const spread=air?3:6;
+    ctx.beginPath();
+    ctx.moveTo(-4,JH/2-6); ctx.lineTo(-spread,JH/2); 
+    ctx.moveTo(4,JH/2-6);  ctx.lineTo(spread,JH/2);
+    ctx.stroke();
+    // test (borostyán csepp)
+    ctx.shadowColor=getCss('--hop'); ctx.shadowBlur=12;
+    ctx.fillStyle=getCss('--hop');
+    ctx.beginPath();
+    ctx.ellipse(0,0,JW/2,JH/2-4,0,0,7); ctx.fill();
+    // antenna
+    ctx.shadowBlur=0; ctx.strokeStyle=getCss('--hop'); ctx.lineWidth=2;
+    ctx.beginPath(); ctx.moveTo(0,-JH/2+4); ctx.lineTo(2,-JH/2-4); ctx.stroke();
+    ctx.fillStyle=getCss('--gold'); ctx.beginPath(); ctx.arc(2,-JH/2-5,2.4,0,7); ctx.fill();
+    // arc
+    ctx.fillStyle='#3a1e00';
+    if(stunned){
+      // szédült szemek (spirál pötty)
+      for(const sx of [-6,6]){ ctx.beginPath(); ctx.arc(sx,-3,3,0,7); ctx.fill(); }
+      ctx.fillStyle='#fff';
+      ctx.beginPath();
+      ctx.arc(-6+Math.cos(jack.spin)*1.4,-3+Math.sin(jack.spin)*1.4,1,0,7);
+      ctx.arc( 6+Math.cos(jack.spin+2)*1.4,-3+Math.sin(jack.spin+2)*1.4,1,0,7);
+      ctx.fill();
+    } else {
+      ctx.beginPath(); ctx.arc(-6+jack.face*1.2,-3,3,0,7); ctx.arc(6+jack.face*1.2,-3,3,0,7); ctx.fill();
+      ctx.fillStyle='#fff';
+      ctx.beginPath(); ctx.arc(-6+jack.face*2,-3.5,1.1,0,7); ctx.arc(6+jack.face*2,-3.5,1.1,0,7); ctx.fill();
+      // mosoly
+      ctx.strokeStyle='#3a1e00'; ctx.lineWidth=1.6;
+      ctx.beginPath(); ctx.arc(0,3,4,0.15*Math.PI,0.85*Math.PI); ctx.stroke();
+    }
+    ctx.restore();
+
+    if(stunned){ // keringő csillagok
+      ctx.save(); ctx.translate(cx, feet-JH-2);
+      ctx.fillStyle=getCss('--gold');
+      for(let k=0;k<3;k++){
+        const a=jack.spin+ k*2.09;
+        star(Math.cos(a)*13, Math.sin(a)*5, 4);
+      }
+      ctx.restore();
+    }
+  }
+  function star(x,y,r){
+    ctx.save(); ctx.translate(x,y); ctx.beginPath();
+    for(let i=0;i<10;i++){ const a=i*Math.PI/5, rr=(i%2?r:r*.45); ctx.lineTo(Math.cos(a)*rr,Math.sin(a)*rr); }
+    ctx.closePath(); ctx.fill(); ctx.restore();
+  }
+
+  function drawBackground(){
+    ctx.clearRect(0,0,W,H);
+    ctx.fillStyle=getCss('--bg'); ctx.fillRect(0,0,W,H);
+    // halvány függőleges neonoszlopok
+    ctx.save(); ctx.globalAlpha=.06; ctx.strokeStyle=getCss('--plat'); ctx.lineWidth=1;
+    for(let x=0;x<=W;x+=44){ line(x,0,x,H); } ctx.restore();
+  }
+
+  function overlay(title, lines, accent){
+    ctx.save();
+    ctx.fillStyle='rgba(6,8,26,.82)'; ctx.fillRect(0,0,W,H);
+    ctx.textAlign='center';
+    ctx.fillStyle=accent||getCss('--hop');
+    ctx.font='800 40px "DejaVu Sans Mono",monospace';
+    ctx.shadowColor=accent||getCss('--hop'); ctx.shadowBlur=16;
+    ctx.fillText(title, W/2, H*0.30);
+    ctx.shadowBlur=0;
+    ctx.fillStyle=getCss('--ink');
+    ctx.font='16px "DejaVu Sans Mono",monospace';
+    lines.forEach((l,i)=>ctx.fillText(l, W/2, H*0.30+42 + i*26));
+    ctx.restore();
+  }
+
+  function render(){
+    drawBackground();
+    if(gameState!=='title'){
+      drawPlatforms();
+      for(const e of enemies) drawEnemy(e);
+      drawJack();
+    }
+    if(gameState==='title'){
+      overlay('HOP·UP!', [
+        'Vidd Pipet a réseken át a tetőre.',
+        'Balra/Jobbra: ◀ ▶ vagy A / D',
+        'Ugrás: SPACE, ↑ vagy W  ·  Szünet: P',
+        '',
+        'Nyomj SPACE-t vagy ENTER-t a kezdéshez'
+      ], getCss('--plat'));
+    }
+    else if(gameState==='paused'){
+      overlay('SZÜNET', ['Folytatás: P vagy ENTER'], getCss('--plat'));
+    }
+    else if(gameState==='levelcomplete'){
+      overlay('SZINT TELJESÍTVE', [
+        flashPoem ? '„'+flashPoem+'”' : '',
+        'Ballada: '+revealed+' / '+POEM.length+' sor',
+        '',
+        'Tovább: SPACE vagy ENTER'
+      ], getCss('--gold'));
+    }
+    else if(gameState==='gameover'){
+      overlay('VÉGE', [
+        'Elért pont: '+score+'   ·   Szint: '+level,
+        '',
+        'Új játék: SPACE vagy ENTER'
+      ], getCss('--danger'));
+    }
+    else if(gameState==='win'){
+      // teljes ballada
+      ctx.save();
+      ctx.fillStyle='rgba(6,8,26,.9)'; ctx.fillRect(0,0,W,H);
+      ctx.textAlign='center';
+      ctx.fillStyle=getCss('--gold'); ctx.font='800 30px "DejaVu Sans Mono",monospace';
+      ctx.shadowColor=getCss('--gold'); ctx.shadowBlur=14;
+      ctx.fillText('A TETŐN! — PIP BALLADÁJA', W/2, 46); ctx.shadowBlur=0;
+      ctx.fillStyle=getCss('--ink'); ctx.font='14px "DejaVu Sans Mono",monospace';
+      POEM.forEach((l,i)=>{
+        const y = 84 + i*20 + Math.floor(i/5)*8;
+        ctx.fillText(l, W/2, y);
+      });
+      ctx.fillStyle=getCss('--plat');
+      ctx.fillText('Pont: '+score+'   ·   Új játék: SPACE vagy ENTER', W/2, H-22);
+      ctx.restore();
+    }
+  }
+
+  // segéd: CSS változó érték
+  const cssCache={};
+  function getCss(v){ if(!cssCache[v]) cssCache[v]=getComputedStyle(document.documentElement).getPropertyValue(v).trim(); return cssCache[v]; }
+
+  // ---------- HUD ----------
+  const $score=document.getElementById('score'), $level=document.getElementById('level'),
+        $lives=document.getElementById('lives'), $poemp=document.getElementById('poemp');
+  function updateHud(){
+    $score.textContent=score; $level.textContent=level; $poemp.textContent=revealed;
+    $lives.innerHTML=''; for(let i=0;i<lives;i++){ const i2=document.createElement('i'); $lives.appendChild(i2); }
+  }
+
+  // ---------- input ----------
+  const keys={left:false,right:false};
+  function primaryAction(){
+    if(gameState==='title') startGame();
+    else if(gameState==='levelcomplete') nextLevel();
+    else if(gameState==='gameover' || gameState==='win') startGame();
+    else if(gameState==='paused') gameState='playing';
+  }
+  window.addEventListener('keydown', e=>{
+    const k=e.key.toLowerCase();
+    if(['arrowleft','arrowright','arrowup','arrowdown',' '].includes(e.key.toLowerCase())) e.preventDefault();
+    if(k==='arrowleft'||k==='a') keys.left=true;
+    if(k==='arrowright'||k==='d') keys.right=true;
+    if(k==='arrowup'||k==='w'||k===' '){
+      if(gameState==='playing'){ if(!e.repeat) tryJump(); }
+      else if(!e.repeat) primaryAction();
+    }
+    if(k==='enter'){ if(!e.repeat) primaryAction(); }
+    if(k==='p'){ if(gameState==='playing') gameState='paused'; else if(gameState==='paused') gameState='playing'; }
+    ac();
+  }, {passive:false});
+  window.addEventListener('keyup', e=>{
+    const k=e.key.toLowerCase();
+    if(k==='arrowleft'||k==='a') keys.left=false;
+    if(k==='arrowright'||k==='d') keys.right=false;
+  });
+
+  // érintés
+  const bind=(id,down,up)=>{
+    const el=document.getElementById(id);
+    const d=e=>{e.preventDefault();down();ac();}, u=e=>{e.preventDefault();up&&up();};
+    el.addEventListener('touchstart',d,{passive:false}); el.addEventListener('touchend',u,{passive:false});
+    el.addEventListener('mousedown',d); el.addEventListener('mouseup',u); el.addEventListener('mouseleave',u);
+  };
+  bind('bL',()=>keys.left=true,()=>keys.left=false);
+  bind('bR',()=>keys.right=true,()=>keys.right=false);
+  bind('bJ',()=>{ if(gameState==='playing') tryJump(); else primaryAction(); });
+
+  // ---------- fő ciklus ----------
+  let last=performance.now();
+  function frame(ts){
+    let dt=(ts-last)/1000; last=ts; if(dt>0.033) dt=0.033;
+    if(gameState==='playing') update(dt);
+    render();
+    requestAnimationFrame(frame);
+  }
+  updateHud(); requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
